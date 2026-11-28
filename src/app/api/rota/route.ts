@@ -1,6 +1,27 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
+interface LocalRota {
+    latitude: number;
+    longitude: number;
+}
+
+interface InstrucaoGeoapify {
+    text?: string;
+    type?: string;
+    transition_instruction?: string;
+}
+
+interface EtapaGeoapify {
+    distance?: number;
+    time?: number;
+    instruction?: InstrucaoGeoapify;
+}
+
+interface TrechoGeoapify {
+    steps?: EtapaGeoapify[];
+}
+
 export async function POST(request: NextRequest) {
     try {
         const apiKey = process.env.GEOAPIFY_API_KEY;
@@ -21,15 +42,18 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const locaisValidos = locais.filter(
-            (local: any) =>
+        const locaisValidos: LocalRota[] = locais.filter(
+            (local: LocalRota) =>
                 Number.isFinite(Number(local.latitude)) &&
                 Number.isFinite(Number(local.longitude)) &&
                 Number(local.latitude) >= -90 &&
                 Number(local.latitude) <= 90 &&
                 Number(local.longitude) >= -180 &&
                 Number(local.longitude) <= 180
-        );
+        ).map((local: LocalRota) => ({
+            latitude: Number(local.latitude),
+            longitude: Number(local.longitude),
+        }));
 
         if (locaisValidos.length < 2) {
             return NextResponse.json(
@@ -40,15 +64,15 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Monta os pontos na ordem latitude, longitude.
+        // MONTAR OS PONTOS NA ORDEM LATITUDE, LONGITUDE
         const waypoints = locaisValidos
             .map(
-                (local: any) =>
-                    `${Number(local.latitude)},${Number(local.longitude)}`
+                (local) =>
+                    `${local.latitude},${local.longitude}`
             )
             .join("|");
 
-        // Define o meio de transporte.
+        // DEFINIR O MEIO DE TRANSPORTE
         const modos: Record<string, string> = {
             Carro: "drive",
             Moto: "motorcycle",
@@ -60,14 +84,15 @@ export async function POST(request: NextRequest) {
         const parametros = new URLSearchParams({
             waypoints,
             mode: modos[transporte] || "drive",
-            optimize_stops: "true",
+            optimize_stops: "false",
             type: "balanced",
             format: "json",
             lang: "pt-BR",
+            details: "instruction_details",
             apiKey,
         });
 
-        // Consulta a API de rotas da Geoapify.
+        // CONSULTAR A API DE ROTAS DA GEOAPIFY
         const resposta = await fetch(
             `https://api.geoapify.com/v1/routing?${parametros.toString()}`,
             { cache: "no-store" }
@@ -104,15 +129,15 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Recupera os locais na ordem otimizada pela Geoapify.
+        // RECUPERAR OS LOCAIS NA ORDEM DA ROTA
         const locaisOrdenados = rota.waypoints.map(
-            (ponto: any) =>
+            (ponto: { original_index: number }) =>
                 locaisValidos[ponto.original_index]
         );
 
         if (
             locaisOrdenados.length !== locaisValidos.length ||
-            locaisOrdenados.some((local: any) => !local)
+            locaisOrdenados.some((local: LocalRota | undefined) => !local)
         ) {
             console.error(
                 "Não foi possível recuperar a ordem dos locais:",
@@ -121,25 +146,23 @@ export async function POST(request: NextRequest) {
 
             return NextResponse.json(
                 {
-                    erro: "Não foi possível identificar a ordem otimizada dos locais.",
+                    erro: "Não foi possível identificar a ordem dos locais.",
                 },
                 { status: 502 }
             );
         }
 
-        // A geometria JSON da Geoapify contém trechos
-        // com pontos no formato { lon, lat }.
-        // O Leaflet utiliza [latitude, longitude].
+        // CONVERTER A GEOMETRIA PARA O FORMATO DO LEAFLET
         const pontosGeometria = rota.geometry.flat();
 
         const geometria: [number, number][] = pontosGeometria
             .filter(
-                (ponto: any) =>
+                (ponto: { lat?: number; lon?: number }) =>
                     ponto &&
                     Number.isFinite(Number(ponto.lat)) &&
                     Number.isFinite(Number(ponto.lon))
             )
-            .map((ponto: any) => [
+            .map((ponto: { lat: number; lon: number }) => [
                 Number(ponto.lat),
                 Number(ponto.lon),
             ]);
@@ -158,13 +181,31 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Retorna a rota e os locais organizados.
+        // EXTRAIR INSTRUÇÕES DE NAVEGAÇÃO
+        const trechos: TrechoGeoapify[] = Array.isArray(rota.legs)
+            ? rota.legs
+            : [];
+
+        const instrucoes = trechos.flatMap((trecho) =>
+            (trecho.steps ?? []).map((etapa) => ({
+                texto:
+                    etapa.instruction?.text ||
+                    etapa.instruction?.transition_instruction ||
+                    "Continue seguindo pela rota.",
+                tipo: etapa.instruction?.type || "Straight",
+                distancia: Number(etapa.distance ?? 0),
+                duracao: Number(etapa.time ?? 0),
+            }))
+        );
+
+        // RETORNAR ROTA, DISTÂNCIA, DURAÇÃO E INSTRUÇÕES
         return NextResponse.json({
             sucesso: true,
             locais: locaisOrdenados,
             geometria,
             distancia: rota.distance,
             duracao: rota.time,
+            instrucoes,
         });
 
     } catch (error) {

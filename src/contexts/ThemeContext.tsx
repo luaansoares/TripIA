@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -7,6 +6,7 @@ import {
     useEffect,
     useState,
 } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 type Tema = "claro" | "escuro" | "automatico";
 type TemaEfetivo = "claro" | "escuro";
@@ -16,6 +16,9 @@ type ThemeContextType = {
     temaEfetivo: TemaEfetivo;
     atualizarTema: (novoTema: Tema) => void;
 };
+
+const CHAVE_TEMA = "tripia-tema";
+const TEMAS: Tema[] = ["claro", "escuro", "automatico"];
 
 const ThemeContext = createContext<ThemeContextType | undefined>(
     undefined
@@ -39,72 +42,75 @@ function aplicarTema(tema: Tema): TemaEfetivo {
     return efetivo;
 }
 
+function temaValido(valor: unknown): valor is Tema {
+    return typeof valor === "string" && TEMAS.includes(valor as Tema);
+}
+
 export function ThemeProvider({
     children,
 }: {
     children: React.ReactNode;
 }) {
     const [tema, setTema] = useState<Tema>("claro");
-
     const [temaEfetivo, setTemaEfetivo] =
         useState<TemaEfetivo>("claro");
+    const [iniciado, setIniciado] = useState(false);
 
-    // Carrega a preferência salva no Supabase.
+    // 1) Ao abrir o app: lê o último tema guardado.
     useEffect(() => {
-        let ativo = true;
-
-        async function carregarTema() {
-            try {
-                const resposta = await fetch(
-                    "/api/configuracoes/aparencia",
-                    { cache: "no-store" }
-                );
-
-                if (!resposta.ok) {
-                    const dadosErro = await resposta.json().catch(() => null);
-
-                    console.warn("Falha ao carregar aparência:", {
-                        status: resposta.status,
-                        mensagem: dadosErro?.erro,
-                    });
-
-                    return;
-                }
-
-                const dados = await resposta.json();
-                const temaSalvo = dados.aparencia?.tema;
-
-                const temaValido: Tema = [
-                    "claro",
-                    "escuro",
-                    "automatico",
-                ].includes(temaSalvo)
-                    ? temaSalvo
-                    : "claro";
-
-                if (ativo) {
-                    setTema(temaValido);
-                }
-            } catch (error) {
-                console.error("Erro ao carregar tema:", error);
+        try {
+            const guardado = localStorage.getItem(CHAVE_TEMA);
+            if (temaValido(guardado)) {
+                setTema(guardado);
             }
+        } catch {
+            // localStorage indisponível: segue com o padrão.
         }
 
-        carregarTema();
+        setIniciado(true);
+    }, []);
+
+    // 2) Aplica o tema da conta direto da sessão, sem fetch.
+    useEffect(() => {
+        const supabase = createClient();
+
+        const {
+            data: { subscription },
+        } = supabase.auth.onAuthStateChange((evento, sessao) => {
+            if (
+                evento === "INITIAL_SESSION" ||
+                evento === "SIGNED_IN"
+            ) {
+                const salvo =
+                    sessao?.user?.user_metadata?.aparencia?.tema;
+
+                if (temaValido(salvo)) {
+                    setTema(salvo);
+                }
+            }
+        });
 
         return () => {
-            ativo = false;
+            subscription.unsubscribe();
         };
     }, []);
 
-    // Aplica o tema sempre que a preferência mudar.
+    // 3) Aplica o tema e guarda no localStorage sempre que mudar.
     useEffect(() => {
+        // Evita sobrescrever o localStorage com o padrão antes da leitura.
+        if (!iniciado) return;
+
         function atualizarTemaVisual() {
-            const efetivo = aplicarTema(tema);
-            setTemaEfetivo(efetivo);
+            setTemaEfetivo(aplicarTema(tema));
         }
 
         atualizarTemaVisual();
+
+        try {
+            localStorage.setItem(CHAVE_TEMA, tema);
+        } catch {
+            // ignora
+        }
 
         const media = window.matchMedia(
             "(prefers-color-scheme: dark)"
@@ -115,14 +121,12 @@ export function ThemeProvider({
         return () => {
             media.removeEventListener("change", atualizarTemaVisual);
         };
-    }, [tema]);
+    }, [tema, iniciado]);
 
     // Atualiza imediatamente o tema escolhido.
     function atualizarTema(novoTema: Tema) {
-        const efetivo = aplicarTema(novoTema);
-
         setTema(novoTema);
-        setTemaEfetivo(efetivo);
+        setTemaEfetivo(aplicarTema(novoTema));
     }
 
     return (
