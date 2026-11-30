@@ -1745,7 +1745,7 @@ export default function RoteirosPage() {
                                         <div className="relative w-full overflow-hidden rounded-2xl bg-destaque p-3 text-white shadow-lg md:p-4">
                                             <div className="absolute -right-16 -top-20 h-72 w-72 rounded-full border border-white/10" />
                                             <div className="absolute -right-5 -top-10 h-52 w-52 rounded-full border border-white/10" />
-                                            <div className="relative z-10 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                                            <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                                                 <div className="min-w-0 flex-1">
                                                     <span className="inline-flex items-center gap-2 rounded-full border border-[#65E0D9]/30 bg-[#65E0D9]/10 px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#65E0D9]">
                                                         <Sparkles size={15} />
@@ -1763,11 +1763,11 @@ export default function RoteirosPage() {
                                                     <div className="mt-3 flex flex-wrap gap-2">
                                                         <span className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm">
                                                             <CalendarDays size={17} className="text-[#65E0D9]" />
-                                                            {duracao} dias
+                                                            {duracao} {duracao === 1 ? "dia" : "dias"}
                                                         </span>
-                                                        <span className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs">
+                                                        <span className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm">
                                                             <Users size={17} className="text-[#65E0D9]" />
-                                                            {viajantes} viajantes
+                                                            {viajantes} {Number(viajantes) === 1 ? "viajante" : "viajantes"}
                                                         </span>
                                                         <span className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm">
                                                             <Compass size={17} className="text-[#65E0D9]" />
@@ -1777,12 +1777,15 @@ export default function RoteirosPage() {
                                                 </div>
 
                                                 {mostrarConfirmacao && (
-                                                    <div className="flex w-full shrink-0 flex-row items-center gap-2 lg:absolute lg:bottom-0 lg:right-5 lg:w-auto">
+                                                    <div className="flex w-full shrink-0 flex-col gap-2 lg:w-56">
                                                         <button
                                                             type="button"
                                                             onClick={salvarViagem}
                                                             disabled={salvando || viagemSalva}
-                                                            className="flex w-40 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#38BFC1] px-2 py-2 text-xs font-bold text-titulo transition hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-60"
+                                                            className={`flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed ${viagemSalva
+                                                                    ? "border border-[#65E0D9]/40 bg-[#65E0D9]/15 text-[#65E0D9]"
+                                                                    : "bg-[#38BFC1] text-[#0B2A3A] hover:brightness-110 disabled:opacity-60"
+                                                                }`}
                                                         >
                                                             {salvando ? (
                                                                 <>
@@ -1806,7 +1809,7 @@ export default function RoteirosPage() {
                                                             type="button"
                                                             onClick={gerarRoteiro}
                                                             disabled={carregando}
-                                                            className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#102A43] to-[#167D8D] py-2.5 text-sm font-bold text-white shadow-md shadow-[#167D8D]/20 transition-all hover:-translate-y-0.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                                                            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#102A43] to-[#167D8D] px-3 py-2.5 text-sm font-bold text-white shadow-md shadow-[#167D8D]/20 transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                                                         >
                                                             <WandSparkles size={17} />
                                                             Refazer sugestão
@@ -1814,7 +1817,8 @@ export default function RoteirosPage() {
 
                                                         {mensagemSalvamento && (
                                                             <p
-                                                                className={`text-sm font-semibold ${viagemSalva ? "text-[#65E0D9]" : "text-red-300"}`}
+                                                                className={`text-center text-xs font-semibold ${viagemSalva ? "text-[#65E0D9]" : "text-red-300"
+                                                                    }`}
                                                             >
                                                                 {mensagemSalvamento}
                                                             </p>
