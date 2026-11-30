@@ -1,36 +1,158 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TripIA — Planeje. Explore. Viaje.
 
-## Getting Started
+Plataforma inteligente de planejamento de viagens que utiliza inteligência artificial para auxiliar usuários na criação e organização de roteiros personalizados.
 
-First, run the development server:
+**Projeto Integrador — Desenvolvimento Web, Banco de Dados e Inteligência Artificial**
+
+- **Aplicação em produção:** https://trip-ia.vercel.app
+- **Repositório:** https://github.com/luaansoares/TripIA
+- **Integrantes:** [Inserir os três integrantes]
+- **Instituição:** [Inserir instituição]
+- **Curso/Turma:** Bacharelado 3º Noite
+
+---
+
+## 1. Sobre o projeto
+
+O TripIA é uma aplicação web desenvolvida para facilitar o planejamento de viagens. A plataforma reúne recursos de exploração de destinos, criação de roteiros com inteligência artificial, visualização de mapas e gerenciamento de viagens salvas.
+
+A proposta é centralizar informações importantes para que o usuário consiga organizar sua viagem de maneira mais prática.
+
+## 2. Funcionalidades
+
+- Exploração de destinos turísticos.
+- Geração de roteiros personalizados com inteligência artificial.
+- Informações de origem, destino, datas, viajantes e transporte.
+- Visualização de mapas e rotas.
+- Organização e gerenciamento de viagens salvas.
+- Cadastro e autenticação de usuários.
+- Configurações de idioma e aparência.
+- Armazenamento persistente das informações no banco de dados.
+
+## 3. Tecnologias utilizadas
+
+| Tecnologia | Utilização |
+|---|---|
+| Next.js | Framework da aplicação |
+| React | Construção da interface |
+| TypeScript | Tipagem e segurança do código |
+| Tailwind CSS | Estilização |
+| PostgreSQL | Banco de dados relacional |
+| Neon | Hospedagem do banco de dados |
+| Drizzle ORM | Comunicação com o banco |
+| Neon Auth | Autenticação |
+| APIs de IA | Geração de roteiros |
+| Vercel | Hospedagem e publicação |
+
+## 4. Arquitetura
+
+A aplicação utiliza uma arquitetura baseada em Next.js, com interface, rotas de API e integração com serviços externos.
+
+O fluxo principal funciona da seguinte maneira:
+
+1. O usuário interage com a interface.
+2. A aplicação envia as informações para as rotas de API.
+3. O servidor processa os dados e acessa o banco por meio do Drizzle ORM.
+4. Quando necessário, a aplicação realiza chamadas aos serviços de inteligência artificial.
+5. Os resultados são apresentados ao usuário e os dados selecionados são armazenados no PostgreSQL.
+
+## 5. Banco de dados
+
+O projeto utiliza PostgreSQL, hospedado na plataforma Neon.
+
+Entre as principais tabelas estão:
+
+- `usuarios`: informações dos usuários.
+- `viagens`: dados das viagens cadastradas.
+- `configuracoes_usuario`: configurações individuais.
+- `preferencias_usuario`: preferências de transporte e interesses.
+- `notificacoes_usuario`: preferências de notificações.
+
+As tabelas possuem relacionamentos e chaves estrangeiras para manter a integridade dos dados.
+
+## 6. Inteligência artificial
+
+A inteligência artificial é utilizada para gerar sugestões de roteiros com base nas informações fornecidas pelo usuário.
+
+O usuário informa os dados da viagem, como origem, destino, datas e preferências. A aplicação envia essas informações ao serviço de IA, que retorna uma sugestão de roteiro.
+
+**Observação:** as respostas geradas por inteligência artificial podem apresentar imprecisões. Informações importantes, como preços, horários e condições dos estabelecimentos, devem ser verificadas antes da viagem.
+
+## 7. Como executar o projeto localmente
+
+### Pré-requisitos
+
+- Node.js
+- npm
+- Git
+
+### Clonar o repositório
+
+```bash
+git clone https://github.com/luaansoares/TripIA.git
+```
+
+### Entrar na pasta do projeto
+
+```bash
+cd TripIA
+```
+
+### Instalar as dependências
+
+```bash
+npm install
+```
+
+### Configurar as variáveis de ambiente
+
+Crie um arquivo `.env.local` na raiz do projeto e configure as variáveis necessárias.
+
+Consulte o arquivo `.env.example` para conhecer os nomes das variáveis utilizadas.
+
+**Não compartilhe nem publique chaves de API, senhas ou credenciais.**
+
+### Executar o servidor de desenvolvimento
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Acesse:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+http://localhost:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 8. Publicação
 
-## Learn More
+O TripIA está publicado na plataforma Vercel.
 
-To learn more about Next.js, take a look at the following resources:
+**Link de acesso:** https://trip-ia.vercel.app
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+A aplicação utiliza variáveis de ambiente configuradas no ambiente de produção para acessar o banco de dados e os serviços externos.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 9. Testes e validação
 
-## Deploy on Vercel
+Durante o desenvolvimento, foram realizados testes relacionados a:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Autenticação e acesso de usuários.
+- Cadastro, consulta, atualização e exclusão de viagens.
+- Persistência dos dados no banco PostgreSQL.
+- Integração com serviços de inteligência artificial.
+- Configurações de usuário.
+- Compilação de produção com `npm run build`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 10. Limitações
+
+- Os roteiros gerados por IA precisam ser conferidos pelo usuário.
+- Informações externas, como preços e horários, podem sofrer alterações.
+- A disponibilidade de alguns recursos depende dos serviços e APIs integrados.
+
+## 11. Objetivo acadêmico
+
+O TripIA foi desenvolvido como Projeto Integrador, com o objetivo de aplicar conhecimentos de desenvolvimento web, banco de dados relacional, integração com APIs e inteligência artificial em uma aplicação funcional.
+
+O projeto busca demonstrar a integração entre interface, backend, persistência de dados e serviços inteligentes.
+
+---
+
+**TripIA — Planeje. Explore. Viaje.**
