@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -6,7 +7,6 @@ import {
     useEffect,
     useState,
 } from "react";
-import { createClient } from "@/lib/supabase/client";
 
 type Tema = "claro" | "escuro" | "automatico";
 type TemaEfetivo = "claro" | "escuro";
@@ -56,48 +56,62 @@ export function ThemeProvider({
         useState<TemaEfetivo>("claro");
     const [iniciado, setIniciado] = useState(false);
 
-    // 1) Ao abrir o app: lê o último tema guardado.
+    // 1) Recupera imediatamente a preferência local.
     useEffect(() => {
         try {
             const guardado = localStorage.getItem(CHAVE_TEMA);
+
             if (temaValido(guardado)) {
                 setTema(guardado);
             }
         } catch {
-            // localStorage indisponível: segue com o padrão.
+            // Mantém o tema padrão.
         }
 
         setIniciado(true);
     }, []);
 
-    // 2) Aplica o tema da conta direto da sessão, sem fetch.
+    // 2) Recupera a preferência salva na conta Neon.
     useEffect(() => {
-        const supabase = createClient();
+        if (!iniciado) return;
 
-        const {
-            data: { subscription },
-        } = supabase.auth.onAuthStateChange((evento, sessao) => {
-            if (
-                evento === "INITIAL_SESSION" ||
-                evento === "SIGNED_IN"
-            ) {
-                const salvo =
-                    sessao?.user?.user_metadata?.aparencia?.tema;
+        let ativo = true;
 
-                if (temaValido(salvo)) {
-                    setTema(salvo);
+        async function carregarTemaDaConta() {
+            try {
+                const resposta = await fetch(
+                    "/api/configuracoes/aparencia",
+                    {
+                        method: "GET",
+                        cache: "no-store",
+                    }
+                );
+
+                if (!resposta.ok) return;
+
+                const dados = await resposta.json();
+                const temaSalvo = dados.aparencia?.tema;
+
+                if (ativo && temaValido(temaSalvo)) {
+                    setTema(temaSalvo);
                 }
+            } catch (error) {
+                console.error(
+                    "Não foi possível carregar o tema da conta:",
+                    error
+                );
             }
-        });
+        }
+
+        carregarTemaDaConta();
 
         return () => {
-            subscription.unsubscribe();
+            ativo = false;
         };
-    }, []);
+    }, [iniciado]);
 
-    // 3) Aplica o tema e guarda no localStorage sempre que mudar.
+    // 3) Aplica o tema e mantém o localStorage sincronizado.
     useEffect(() => {
-        // Evita sobrescrever o localStorage com o padrão antes da leitura.
         if (!iniciado) return;
 
         function atualizarTemaVisual() {
@@ -109,7 +123,7 @@ export function ThemeProvider({
         try {
             localStorage.setItem(CHAVE_TEMA, tema);
         } catch {
-            // ignora
+            // Ignora indisponibilidade do localStorage.
         }
 
         const media = window.matchMedia(
@@ -123,7 +137,7 @@ export function ThemeProvider({
         };
     }, [tema, iniciado]);
 
-    // Atualiza imediatamente o tema escolhido.
+    // 4) Atualiza imediatamente o tema escolhido.
     function atualizarTema(novoTema: Tema) {
         setTema(novoTema);
         setTemaEfetivo(aplicarTema(novoTema));

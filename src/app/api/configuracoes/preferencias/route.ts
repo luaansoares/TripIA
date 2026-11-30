@@ -1,52 +1,125 @@
 
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
 
-const padrao = {
+import { auth } from "@/lib/neon/auth";
+import { db } from "@/db";
+import {
+    usuarios,
+    preferenciasUsuario,
+} from "@/db/schema";
+
+const preferenciasPadrao = {
     transportes: ["Carro"],
     interesses: [],
     orcamento: "Economico",
 };
 
+type Preferencias = {
+    transportes: string[];
+    interesses: string[];
+    orcamento: string;
+};
+
+async function obterUsuarioInterno() {
+    const { data: sessao } = await auth.getSession();
+    const usuarioAuth = sessao?.user;
+
+    if (!usuarioAuth?.id || !usuarioAuth.email) {
+        return null;
+    }
+
+    let [usuario] = await db
+        .select()
+        .from(usuarios)
+        .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+        .limit(1);
+
+    if (!usuario) {
+        await db
+            .insert(usuarios)
+            .values({
+                neonAuthUserId: usuarioAuth.id,
+                nome:
+                    usuarioAuth.name?.trim() ||
+                    usuarioAuth.email.split("@")[0],
+                email: usuarioAuth.email,
+            })
+            .onConflictDoNothing({
+                target: usuarios.neonAuthUserId,
+            });
+
+        [usuario] = await db
+            .select()
+            .from(usuarios)
+            .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+            .limit(1);
+    }
+
+    return usuario ?? null;
+}
+
+function formatarPreferencias(configuracao: {
+    transportes: unknown;
+    interesses: unknown;
+    orcamento: string;
+}) {
+    return {
+        transportes: Array.isArray(configuracao.transportes)
+            ? configuracao.transportes
+            : preferenciasPadrao.transportes,
+        interesses: Array.isArray(configuracao.interesses)
+            ? configuracao.interesses
+            : preferenciasPadrao.interesses,
+        orcamento: configuracao.orcamento || preferenciasPadrao.orcamento,
+    };
+}
+
 export async function GET() {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error,
-        } = await supabase.auth.getUser();
-
-        if (error || !user) {
+        if (!usuario) {
             return NextResponse.json(
-                { erro: "Usuário não autenticado." },
+                { erro: "Você precisa estar autenticado." },
                 { status: 401 }
             );
         }
 
-        const salvas = user.user_metadata?.preferencias_viagem ?? {};
+        let [configuracao] = await db
+            .select()
+            .from(preferenciasUsuario)
+            .where(eq(preferenciasUsuario.userId, usuario.id))
+            .limit(1);
+
+        if (!configuracao) {
+            await db
+                .insert(preferenciasUsuario)
+                .values({
+                    userId: usuario.id,
+                    ...preferenciasPadrao,
+                })
+                .onConflictDoNothing({
+                    target: preferenciasUsuario.userId,
+                });
+
+            [configuracao] = await db
+                .select()
+                .from(preferenciasUsuario)
+                .where(eq(preferenciasUsuario.userId, usuario.id))
+                .limit(1);
+        }
 
         return NextResponse.json({
-            preferencias: {
-                transportes: Array.isArray(salvas.transportes)
-                    ? salvas.transportes
-                    : padrao.transportes,
-
-                interesses: Array.isArray(salvas.interesses)
-                    ? salvas.interesses
-                    : padrao.interesses,
-
-                orcamento:
-                    typeof salvas.orcamento === "string"
-                        ? salvas.orcamento
-                        : padrao.orcamento,
-            },
+            preferencias: formatarPreferencias(
+                configuracao ?? preferenciasPadrao
+            ),
         });
     } catch (error) {
         console.error("Erro ao carregar preferências:", error);
 
         return NextResponse.json(
-            { erro: "Não foi possível carregar as preferências." },
+            { erro: "Não foi possível carregar suas preferências." },
             { status: 500 }
         );
     }
@@ -54,94 +127,63 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error: authError,
-        } = await supabase.auth.getUser();
-
-        if (authError || !user) {
+        if (!usuario) {
             return NextResponse.json(
-                { erro: "Usuário não autenticado." },
+                { erro: "Você precisa estar autenticado." },
                 { status: 401 }
             );
         }
 
-        const body = await request.json();
-        const preferencias = body.preferencias;
-
-        const transportesValidos = [
-            "Carro",
-            "Moto",
-            "Ônibus",
-            "Transporte público",
-        ];
-
-        const interessesValidos = [
-            "Praias e natureza",
-            "História e cultura",
-            "Gastronomia",
-            "Aventura",
-            "Turismo e passeios",
-            "Compras e entretenimento",
-        ];
-
-        const orcamentosValidos = [
-            "Economico",
-            "Moderado",
-            "Confortavel",
-            "Luxo",
-        ];
+        const dados = await request.json();
+        const preferencias = dados?.preferencias as Preferencias | undefined;
 
         if (
             !preferencias ||
             !Array.isArray(preferencias.transportes) ||
+            !preferencias.transportes.every(
+                (item) => typeof item === "string"
+            ) ||
             !Array.isArray(preferencias.interesses) ||
+            !preferencias.interesses.every(
+                (item) => typeof item === "string"
+            ) ||
             typeof preferencias.orcamento !== "string" ||
-            !preferencias.transportes.every((item: string) =>
-                transportesValidos.includes(item)
-            ) ||
-            !preferencias.interesses.every((item: string) =>
-                interessesValidos.includes(item)
-            ) ||
-            !orcamentosValidos.includes(preferencias.orcamento)
+            !preferencias.orcamento.trim()
         ) {
             return NextResponse.json(
-                { erro: "Preferências inválidas." },
+                { erro: "As preferências informadas são inválidas." },
                 { status: 400 }
             );
         }
 
-        const { data, error } = await supabase.auth.updateUser({
-            data: {
-                ...user.user_metadata,
-                preferencias_viagem: {
-                    transportes: preferencias.transportes,
-                    interesses: preferencias.interesses,
-                    orcamento: preferencias.orcamento,
-                },
-            },
-        });
+        const valores = {
+            transportes: preferencias.transportes,
+            interesses: preferencias.interesses,
+            orcamento: preferencias.orcamento.trim(),
+        };
 
-        if (error) {
-            console.error("Erro ao salvar preferências:", error);
-
-            return NextResponse.json(
-                { erro: "Não foi possível salvar as preferências." },
-                { status: 400 }
-            );
-        }
+        await db
+            .insert(preferenciasUsuario)
+            .values({
+                userId: usuario.id,
+                ...valores,
+            })
+            .onConflictDoUpdate({
+                target: preferenciasUsuario.userId,
+                set: valores,
+            });
 
         return NextResponse.json({
-            mensagem: "Preferências salvas com sucesso.",
-            preferencias: data.user.user_metadata?.preferencias_viagem,
+            mensagem: "Preferências salvas com sucesso!",
+            preferencias: valores,
         });
     } catch (error) {
-        console.error("Erro ao atualizar preferências:", error);
+        console.error("Erro ao salvar preferências:", error);
 
         return NextResponse.json(
-            { erro: "Ocorreu um erro ao salvar as preferências." },
+            { erro: "Não foi possível salvar suas preferências." },
             { status: 500 }
         );
     }

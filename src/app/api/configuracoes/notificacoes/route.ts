@@ -1,52 +1,121 @@
 
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
 
-const padrao = {
+import { auth } from "@/lib/neon/auth";
+import { db } from "@/db";
+import {
+    usuarios,
+    notificacoesUsuario,
+} from "@/db/schema";
+
+const notificacoesPadrao = {
     roteiros: true,
     viagens: true,
     novidades: false,
 };
 
+type Notificacoes = {
+    roteiros: boolean;
+    viagens: boolean;
+    novidades: boolean;
+};
+
+async function obterUsuarioInterno() {
+    const { data: sessao } = await auth.getSession();
+    const usuarioAuth = sessao?.user;
+
+    if (!usuarioAuth?.id || !usuarioAuth.email) {
+        return null;
+    }
+
+    let [usuario] = await db
+        .select()
+        .from(usuarios)
+        .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+        .limit(1);
+
+    if (!usuario) {
+        await db
+            .insert(usuarios)
+            .values({
+                neonAuthUserId: usuarioAuth.id,
+                nome:
+                    usuarioAuth.name?.trim() ||
+                    usuarioAuth.email.split("@")[0],
+                email: usuarioAuth.email,
+            })
+            .onConflictDoNothing({
+                target: usuarios.neonAuthUserId,
+            });
+
+        [usuario] = await db
+            .select()
+            .from(usuarios)
+            .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+            .limit(1);
+    }
+
+    return usuario ?? null;
+}
+
+function formatarNotificacoes(configuracao: {
+    roteiros: boolean;
+    viagens: boolean;
+    novidades: boolean;
+}): Notificacoes {
+    return {
+        roteiros: configuracao.roteiros,
+        viagens: configuracao.viagens,
+        novidades: configuracao.novidades,
+    };
+}
+
 export async function GET() {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error,
-        } = await supabase.auth.getUser();
-
-        if (error || !user) {
+        if (!usuario) {
             return NextResponse.json(
-                { erro: "Usuário não autenticado." },
+                { erro: "Você precisa estar autenticado." },
                 { status: 401 }
             );
         }
 
-        const salvas = user.user_metadata?.notificacoes ?? {};
+        let [configuracao] = await db
+            .select()
+            .from(notificacoesUsuario)
+            .where(eq(notificacoesUsuario.userId, usuario.id))
+            .limit(1);
+
+        if (!configuracao) {
+            await db
+                .insert(notificacoesUsuario)
+                .values({
+                    userId: usuario.id,
+                    ...notificacoesPadrao,
+                })
+                .onConflictDoNothing({
+                    target: notificacoesUsuario.userId,
+                });
+
+            [configuracao] = await db
+                .select()
+                .from(notificacoesUsuario)
+                .where(eq(notificacoesUsuario.userId, usuario.id))
+                .limit(1);
+        }
 
         return NextResponse.json({
-            notificacoes: {
-                roteiros:
-                    typeof salvas.roteiros === "boolean"
-                        ? salvas.roteiros
-                        : padrao.roteiros,
-                viagens:
-                    typeof salvas.viagens === "boolean"
-                        ? salvas.viagens
-                        : padrao.viagens,
-                novidades:
-                    typeof salvas.novidades === "boolean"
-                        ? salvas.novidades
-                        : padrao.novidades,
-            },
+            notificacoes: formatarNotificacoes(
+                configuracao ?? notificacoesPadrao
+            ),
         });
     } catch (error) {
         console.error("Erro ao carregar notificações:", error);
 
         return NextResponse.json(
-            { erro: "Não foi possível carregar as notificações." },
+            { erro: "Não foi possível carregar suas notificações." },
             { status: 500 }
         );
     }
@@ -54,22 +123,17 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error: authError,
-        } = await supabase.auth.getUser();
-
-        if (authError || !user) {
+        if (!usuario) {
             return NextResponse.json(
-                { erro: "Usuário não autenticado." },
+                { erro: "Você precisa estar autenticado." },
                 { status: 401 }
             );
         }
 
-        const body = await request.json();
-        const notificacoes = body.notificacoes;
+        const dados = await request.json();
+        const notificacoes = dados?.notificacoes as Notificacoes | undefined;
 
         if (
             !notificacoes ||
@@ -78,40 +142,31 @@ export async function PATCH(request: Request) {
             typeof notificacoes.novidades !== "boolean"
         ) {
             return NextResponse.json(
-                { erro: "Preferências de notificações inválidas." },
+                { erro: "As configurações de notificações são inválidas." },
                 { status: 400 }
             );
         }
 
-        const { data, error } = await supabase.auth.updateUser({
-            data: {
-                ...user.user_metadata,
-                notificacoes: {
-                    roteiros: notificacoes.roteiros,
-                    viagens: notificacoes.viagens,
-                    novidades: notificacoes.novidades,
-                },
-            },
-        });
-
-        if (error) {
-            console.error("Erro ao salvar notificações:", error);
-
-            return NextResponse.json(
-                { erro: "Não foi possível salvar as preferências." },
-                { status: 400 }
-            );
-        }
+        await db
+            .insert(notificacoesUsuario)
+            .values({
+                userId: usuario.id,
+                ...notificacoes,
+            })
+            .onConflictDoUpdate({
+                target: notificacoesUsuario.userId,
+                set: notificacoes,
+            });
 
         return NextResponse.json({
-            mensagem: "Preferências salvas com sucesso.",
-            notificacoes: data.user.user_metadata?.notificacoes,
+            mensagem: "Notificações salvas com sucesso!",
+            notificacoes,
         });
     } catch (error) {
-        console.error("Erro ao atualizar notificações:", error);
+        console.error("Erro ao salvar notificações:", error);
 
         return NextResponse.json(
-            { erro: "Ocorreu um erro ao salvar as preferências." },
+            { erro: "Não foi possível salvar suas notificações." },
             { status: 500 }
         );
     }

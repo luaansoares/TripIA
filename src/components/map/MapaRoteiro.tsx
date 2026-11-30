@@ -244,15 +244,13 @@ function CabecalhoVazio({
 
             <div className="flex items-center gap-3">
 
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F7F7] text-[#167D8D]">
-
-                    <MapPin size={23} />
-
-                </div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-destaque-suave text-destaque">
+    <MapPin size={23} />
+</div>
 
                 <div>
 
-                    <h2 className="text-xl font-extrabold text-[#102A43]">
+                    <h2 className="text-xl font-extrabold text-[#102A43] dark:text-white">
 
                         {diaSelecionado === undefined
 
@@ -262,7 +260,7 @@ function CabecalhoVazio({
 
                     </h2>
 
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-slate-500 dark:text-slate-300">
 
                         {diaSelecionado === undefined
 
@@ -276,13 +274,13 @@ function CabecalhoVazio({
 
             </div>
 
-            <div className="mt-6 rounded-2xl bg-[#F0F7FA] p-6 text-center">
+            <div className="mt-6 rounded-2xl bg-surface-alt p-6 text-center">
 
-                <p className="mt-3 font-medium text-[#102A43]">{mensagem}</p>
+                <p className="mt-3 font-medium text-[#102A43] dark:text-white">{mensagem}</p>
 
                 {detalhes && detalhes.length > 0 && (
 
-                    <ul className="mt-3 space-y-1 text-left text-xs text-slate-500">
+                    <ul className="mt-3 space-y-1 text-left text-xs text-slate-500 dark:text-slate-300">
 
                         {detalhes.map((linha, i) => (
 
@@ -648,21 +646,19 @@ export default function MapaRoteiro({
 
     return (
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <section className="overflow-hidden rounded-3xl border border-line bg-surface text-titulo dark:text-slate-100 shadow-sm">
 
-            <div className="border-b border-slate-100 p-4">
+            <div className="border-b border-line p-4">
 
                 <div className="flex items-center gap-3">
 
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E6F7F7] text-[#167D8D]">
-
-                        <MapPin size={23} />
-
-                    </div>
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-destaque-suave text-destaque">
+    <MapPin size={23} />
+</div>
 
                     <div className="min-w-0 flex-1">
 
-                        <h2 className="text-lg font-extrabold text-[#102A43]">
+                        <h2 className="text-lg font-extrabold text-[#102A43] dark:text-white]">
 
                             {diaSelecionado === undefined
 
@@ -672,7 +668,7 @@ export default function MapaRoteiro({
 
                         </h2>
 
-                        <p className="mt-0.5 text-xs leading-5 text-slate-500">
+                        <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-300">
 
                             {diaSelecionado === undefined
 
@@ -688,7 +684,7 @@ export default function MapaRoteiro({
 
                 <div className="mt-3">
 
-                    <span className="inline-flex items-center gap-2 rounded-full bg-[#E6F7F7] px-3 py-1.5 text-xs font-bold text-[#167D8D]">
+                    <span className="inline-flex items-center gap-2 rounded-full bg-[#E6F7F7] px-3 py-1.5 text-xs font-bold text-[#167D8D] dark:text-[#65E0D9]">
 
                         <Compass size={15} />
 
@@ -700,7 +696,7 @@ export default function MapaRoteiro({
 
                 {carregando && (
 
-                    <p className="mt-3 text-xs font-medium text-[#167D8D]">
+                    <p className="mt-3 text-xs font-medium text-[#167D8D] dark:text-[#65E0D9]">
 
                         Calculando a rota...
 
@@ -722,19 +718,19 @@ export default function MapaRoteiro({
 
                     <div className="mt-3 grid grid-cols-2 gap-2">
 
-                        <div className="flex min-w-0 items-center gap-2 rounded-xl bg-[#F0F7FA] p-3">
+                        <div className="flex min-w-0 items-center gap-2 rounded-xl bg-surface-alt p-3">
 
-                            <Route size={19} className="shrink-0 text-[#167D8D]" />
+                            <Route size={19} className="shrink-0 text-[#167D8D] dark:text-[#65E0D9]" />
 
                             <div className="min-w-0">
 
-                                <p className="text-[10px] text-slate-500">
+                                <p className="text-[10px] text-slate-500 dark:text-slate-300">
 
                                     Distância
 
                                 </p>
 
-                                <p className="text-base font-extrabold text-[#102A43]">
+                                <p className="text-base font-extrabold text-[#102A43] dark:text-white">
 
                                     {(resultado.distancia / 1000).toFixed(1)} km
 
@@ -744,19 +740,19 @@ export default function MapaRoteiro({
 
                         </div>
 
-                        <div className="flex min-w-0 items-center gap-2 rounded-xl bg-[#F0F7FA] p-3">
+                        <div className="flex min-w-0 items-center gap-2 rounded-xl bg-surface-alt p-3">
 
-                            <Clock size={19} className="shrink-0 text-[#167D8D]" />
+                            <Clock size={19} className="shrink-0 text-[#167D8D] dark:text-[#65E0D9]" />
 
                             <div className="min-w-0">
 
-                                <p className="text-[10px] text-slate-500">
+                                <p className="text-[10px] text-slate-500 dark:text-slate-300">
 
                                     Tempo estimado
 
                                 </p>
 
-                                <p className="text-base font-extrabold text-[#102A43]">
+                                <p className="text-base font-extrabold text-[#102A43] dark:text-white">
 
                                     {Math.round(resultado.duracao / 60)} min
 
@@ -878,7 +874,7 @@ export default function MapaRoteiro({
 
                 ) : (
 
-                    <div className="flex h-full w-full items-center justify-center bg-[#F0F7FA] text-sm text-slate-500">
+                    <div className="flex h-full w-full items-center justify-center bg-surface-alt text-sm text-slate-500 dark:text-slate-300">
 
                         A carregar mapa...
 
@@ -890,7 +886,7 @@ export default function MapaRoteiro({
 
             <div className="border-t border-slate-100 p-6 md:p-8">
 
-                <h3 className="mb-4 font-bold text-[#102A43]">
+                <h3 className="mb-4 font-bold text-[#102A43] dark:text-white">
 
                     Locais{" "}
 
@@ -914,7 +910,7 @@ export default function MapaRoteiro({
 
                         >
 
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E6F7F7] text-sm font-bold text-[#167D8D]">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E6F7F7] text-sm font-bold text-[#167D8D] dark:text-[#65E0D9]">
 
                                 {index + 1}
 
@@ -922,13 +918,13 @@ export default function MapaRoteiro({
 
                             <div className="min-w-0">
 
-                                <p className="font-semibold text-[#102A43]">
+                                <p className="font-semibold text-[#102A43] dark:text-white">
 
                                     {local.nome}
 
                                 </p>
 
-                                <p className="text-sm text-slate-500">
+                                <p className="text-sm text-slate-500 dark:text-slate-300">
 
                                     {local.enderecoEncontrado ||
 

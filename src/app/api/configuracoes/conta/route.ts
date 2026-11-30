@@ -1,42 +1,82 @@
+
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createClient as createAdminClient } from "@supabase/supabase-js";
+import { eq } from "drizzle-orm";
 
-function montarUsuario(user: {
-    id?: string;
-    email?: string | null;
-    user_metadata?: Record<string, unknown>;
+import { auth } from "@/lib/neon/auth";
+import { db } from "@/db";
+import { usuarios } from "@/db/schema";
+
+async function obterUsuarioInterno() {
+    const { data: sessao } = await auth.getSession();
+    const usuarioAuth = sessao?.user;
+
+    if (!usuarioAuth?.id || !usuarioAuth.email) {
+        return null;
+    }
+
+    let [usuario] = await db
+        .select()
+        .from(usuarios)
+        .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+        .limit(1);
+
+    if (!usuario) {
+        await db
+            .insert(usuarios)
+            .values({
+                neonAuthUserId: usuarioAuth.id,
+                nome:
+                    usuarioAuth.name?.trim() ||
+                    usuarioAuth.email.split("@")[0],
+                email: usuarioAuth.email,
+            })
+            .onConflictDoNothing({
+                target: usuarios.neonAuthUserId,
+            });
+
+        [usuario] = await db
+            .select()
+            .from(usuarios)
+            .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+            .limit(1);
+    }
+
+    return usuario ?? null;
+}
+
+function montarUsuario(usuario: {
+    id: string;
+    nome: string;
+    email: string;
+    telefone: string | null;
+    cidade: string | null;
+    avatarUrl: string | null;
 }) {
-    const meta = user.user_metadata ?? {};
-
     return {
-        id: user.id,
-        nome: (meta.nome_exibicao as string) || "",
-        email: user.email || "",
-        telefone: (meta.telefone as string) || "",
-        cidade: (meta.cidade as string) || "",
-        avatarUrl: (meta.avatar_url as string) || "",
+        id: usuario.id,
+        nome: usuario.nome || "",
+        email: usuario.email || "",
+        telefone: usuario.telefone || "",
+        cidade: usuario.cidade || "",
+        avatarUrl: usuario.avatarUrl || "",
     };
 }
 
-/* ───────────── GET: carregar dados da conta ───────────── */
+// GET: carregar dados da conta
 export async function GET() {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error,
-        } = await supabase.auth.getUser();
-
-        if (error || !user) {
+        if (!usuario) {
             return NextResponse.json(
                 { erro: "Usuário não autenticado." },
                 { status: 401 }
             );
         }
 
-        return NextResponse.json({ usuario: montarUsuario(user) });
+        return NextResponse.json({
+            usuario: montarUsuario(usuario),
+        });
     } catch (error) {
         console.error("Erro ao buscar conta:", error);
 
@@ -47,17 +87,12 @@ export async function GET() {
     }
 }
 
-/* ───────────── PATCH: atualizar nome, telefone e cidade ───────────── */
+// PATCH: atualizar nome, telefone e cidade
 export async function PATCH(request: Request) {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error: authError,
-        } = await supabase.auth.getUser();
-
-        if (authError || !user) {
+        if (!usuario) {
             return NextResponse.json(
                 { erro: "Usuário não autenticado." },
                 { status: 401 }
@@ -65,6 +100,7 @@ export async function PATCH(request: Request) {
         }
 
         const body = await request.json();
+
         const nome = String(body.nome ?? "").trim();
         const telefone = String(body.telefone ?? "").trim();
         const cidade = String(body.cidade ?? "").trim();
@@ -80,7 +116,8 @@ export async function PATCH(request: Request) {
 
         if (
             telefone &&
-            (digitosTelefone.length < 10 || digitosTelefone.length > 11)
+            (digitosTelefone.length < 10 ||
+                digitosTelefone.length > 11)
         ) {
             return NextResponse.json(
                 { erro: "Informe um telefone válido com DDD." },
@@ -95,24 +132,22 @@ export async function PATCH(request: Request) {
             );
         }
 
-        const { data, error } = await supabase.auth.updateUser({
-            data: {
-                nome_exibicao: nome,
+        const [usuarioAtualizado] = await db
+            .update(usuarios)
+            .set({
+                nome,
                 telefone,
                 cidade,
-            },
-        });
+            })
+            .where(eq(usuarios.id, usuario.id))
+            .returning();
 
-        if (error) {
-            return NextResponse.json(
-                { erro: "Não foi possível atualizar os dados." },
-                { status: 400 }
-            );
-        }
+        // Atualiza também o nome do usuário no Neon Auth.
+        await auth.updateUser({ name: nome });
 
         return NextResponse.json({
             mensagem: "Dados atualizados com sucesso.",
-            usuario: montarUsuario(data.user),
+            usuario: montarUsuario(usuarioAtualizado),
         });
     } catch (error) {
         console.error("Erro ao atualizar conta:", error);
@@ -124,54 +159,31 @@ export async function PATCH(request: Request) {
     }
 }
 
-/* ───────────── DELETE: excluir a conta ───────────── */
+// DELETE: excluir a conta
 export async function DELETE() {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error: authError,
-        } = await supabase.auth.getUser();
-
-        if (authError || !user) {
+        if (!usuario) {
             return NextResponse.json(
                 { erro: "Usuário não autenticado." },
                 { status: 401 }
             );
         }
 
-        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        // Exclui o usuário autenticado do Neon Auth.
+        await auth.deleteUser();
 
-        if (!url || !serviceKey) {
-            console.error("SUPABASE_SERVICE_ROLE_KEY não configurada.");
+        // Exclui o perfil interno.
+        // As viagens e demais registros vinculados seguem
+        // as regras de exclusão em cascata do banco.
+        await db
+            .delete(usuarios)
+            .where(eq(usuarios.id, usuario.id));
 
-            return NextResponse.json(
-                { erro: "Exclusão de conta indisponível no momento." },
-                { status: 500 }
-            );
-        }
-
-        // A chave service_role só pode existir no servidor (nunca com NEXT_PUBLIC_).
-        const admin = createAdminClient(url, serviceKey, {
-            auth: { autoRefreshToken: false, persistSession: false },
+        return NextResponse.json({
+            mensagem: "Conta excluída com sucesso.",
         });
-
-        const { error } = await admin.auth.admin.deleteUser(user.id);
-
-        if (error) {
-            console.error("Erro ao excluir usuário:", error);
-
-            return NextResponse.json(
-                { erro: "Não foi possível excluir a conta." },
-                { status: 400 }
-            );
-        }
-
-        await supabase.auth.signOut();
-
-        return NextResponse.json({ mensagem: "Conta excluída com sucesso." });
     } catch (error) {
         console.error("Erro ao excluir conta:", error);
 

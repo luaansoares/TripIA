@@ -1,6 +1,10 @@
+
 import { NextRequest, NextResponse } from "next/server";
+import { connection } from "next/server";
 
 export async function GET(request: NextRequest) {
+    await connection();
+
     try {
         const apiKey = process.env.GEOAPIFY_API_KEY;
 

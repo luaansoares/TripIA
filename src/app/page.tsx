@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { useState } from "react";
+import { authClient } from "@/lib/neon/auth-client";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import {
@@ -101,63 +101,36 @@ const atalhos = [
 ];
 
 export default function Home() {
-  const [pesquisa, setPesquisa] = useState("");
-  const [nomeUsuario, setNomeUsuario] = useState("viajante");
-  const [resultado, setResultado] = useState<ResultadoBusca | null>(null);
-  const [carregando, setCarregando] = useState(false);
-  const [erro, setErro] = useState("");
-
-  useEffect(() => {
-    async function buscarUsuario() {
-      const supabase = createClient();
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        const nome = user.user_metadata?.nome_exibicao;
-
-        if (nome) {
-          setNomeUsuario(nome);
-        }
-      }
-    }
-
-    buscarUsuario();
-  }, []);
+    const [pesquisa, setPesquisa] = useState("");
+    const { data: session } = authClient.useSession();
+    const nomeUsuario = session?.user?.name?.trim() || "viajante";
+    const [resultado, setResultado] = useState<ResultadoBusca | null>(null);
+    const [carregando, setCarregando] = useState(false);
+    const [erro, setErro] = useState("");
 
   async function buscarDestino(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     const termo = pesquisa.trim();
-
     if (!termo) {
       setErro("Digite o nome de uma cidade ou destino.");
       return;
     }
-
     setCarregando(true);
     setErro("");
     setResultado(null);
-
     try {
       const resposta = await fetch(
         `/api/destinos?destino=${encodeURIComponent(termo)}`
       );
-
       const dados = await resposta.json();
-
       if (!resposta.ok) {
         throw new Error(
           dados.erro || dados.error || "Não foi possível encontrar esse destino."
         );
       }
-
       if (!dados.atracoes || dados.atracoes.length === 0) {
         throw new Error("Nenhuma atração encontrada para esse destino.");
       }
-
       setResultado(dados);
     } catch (error) {
       setErro(
@@ -174,7 +147,6 @@ export default function Home() {
     if (distancia >= 1000) {
       return `${(distancia / 1000).toFixed(1)} km`;
     }
-
     return `${Math.round(distancia)} m`;
   }
 

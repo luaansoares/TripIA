@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { useIdioma } from "@/contexts/IdiomaContext";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { authClient } from "@/lib/neon/auth-client";
 
 import {
     House,
@@ -28,24 +28,19 @@ export default function Sidebar() {
     const [saindo, setSaindo] = useState(false);
 
     async function sairDaConta() {
-    if (saindo) return;
+        if (saindo) return;
 
-    setSaindo(true);
+        setSaindo(true);
 
-    try {
-        const supabase = createClient();
-        const { error } = await supabase.auth.signOut();
+        try {
+            await authClient.signOut();
 
-        if (error) {
-            throw error;
+            window.location.href = "/login";
+        } catch (error) {
+            console.error("Erro ao sair da conta:", error);
+            setSaindo(false);
         }
-
-        window.location.href = "/login";
-    } catch (error) {
-        console.error("Erro ao sair da conta:", error);
-        setSaindo(false);
     }
-}
     const [menuAberto, setMenuAberto] = useState(false);
 
     const { traducao } = useIdioma();
@@ -143,7 +138,7 @@ export default function Sidebar() {
                     </div>
                 </Link>
 
-                
+
 
                 {/* Navegação */}
                 <div className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-blue-300/60">
@@ -187,7 +182,7 @@ export default function Sidebar() {
                         );
                     })}
                 </nav>
-                    
+
                 {/* Rodapé */}
                 <div className="mt-auto space-y-2">
 
@@ -236,17 +231,17 @@ export default function Sidebar() {
                     </Link>
 
                     <button
-                    type="button"
-                    onClick={sairDaConta}
-                    disabled={saindo}
-                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    <LogOut size={20} strokeWidth={1.8} />
+                        type="button"
+                        onClick={sairDaConta}
+                        disabled={saindo}
+                        className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <LogOut size={20} strokeWidth={1.8} />
 
-                    <span>
-                        {saindo ? "Saindo..." : "Sair da conta"}
-                    </span>
-                </button>
+                        <span>
+                            {saindo ? "Saindo..." : "Sair da conta"}
+                        </span>
+                    </button>
 
                     {/* Rodapé institucional */}
                     <div className="border-t border-white/10 pt-4">

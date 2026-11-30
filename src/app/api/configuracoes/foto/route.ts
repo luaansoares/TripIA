@@ -1,21 +1,66 @@
+
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
 
-const BUCKET = "avatars";
-const TIPOS_PERMITIDOS = ["image/jpeg", "image/png", "image/webp"];
-const TAMANHO_MAXIMO = 2 * 1024 * 1024; // 2 MB (a tela já reduz para 512x512)
+import { auth } from "@/lib/neon/auth";
+import { db } from "@/db";
+import { usuarios } from "@/db/schema";
+import { cloudinary } from "@/lib/cloudinary";
 
-/* ───────────── POST: enviar foto de perfil ───────────── */
+
+
+const TIPOS_PERMITIDOS = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+];
+
+const TAMANHO_MAXIMO = 2 * 1024 * 1024;
+
+async function obterUsuarioInterno() {
+    const { data: sessao } = await auth.getSession();
+    const usuarioAuth = sessao?.user;
+
+    if (!usuarioAuth?.id || !usuarioAuth.email) {
+        return null;
+    }
+
+    let [usuario] = await db
+        .select()
+        .from(usuarios)
+        .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+        .limit(1);
+
+    if (!usuario) {
+        await db
+            .insert(usuarios)
+            .values({
+                neonAuthUserId: usuarioAuth.id,
+                nome:
+                    usuarioAuth.name?.trim() ||
+                    usuarioAuth.email.split("@")[0],
+                email: usuarioAuth.email,
+            })
+            .onConflictDoNothing({
+                target: usuarios.neonAuthUserId,
+            });
+
+        [usuario] = await db
+            .select()
+            .from(usuarios)
+            .where(eq(usuarios.neonAuthUserId, usuarioAuth.id))
+            .limit(1);
+    }
+
+    return usuario ?? null;
+}
+
+// POST: enviar ou substituir foto de perfil
 export async function POST(request: Request) {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error: authError,
-        } = await supabase.auth.getUser();
-
-        if (authError || !user) {
+        if (!usuario) {
             return NextResponse.json(
                 { erro: "Usuário não autenticado." },
                 { status: 401 }
@@ -46,42 +91,49 @@ export async function POST(request: Request) {
             );
         }
 
-        // um único arquivo por usuário, sempre sobrescrito
-        const caminho = `${user.id}/avatar`;
+        const buffer = Buffer.from(await arquivo.arrayBuffer());
 
-        const { error: uploadError } = await supabase.storage
-            .from(BUCKET)
-            .upload(caminho, arquivo, {
-                contentType: arquivo.type,
-                upsert: true,
-            });
+        const resultado = await new Promise<{
+            secure_url: string;
+            public_id: string;
+        }>((resolve, reject) => {
+            const stream = cloudinary.uploader.upload_stream(
+                {
+                    folder: "tripia/avatars",
+                    public_id: usuario.id,
+                    overwrite: true,
+                    resource_type: "image",
+                    format: "webp",
+                    transformation: [
+                        {
+                            width: 512,
+                            height: 512,
+                            crop: "limit",
+                        },
+                    ],
+                },
+                (error, result) => {
+                    if (error || !result) {
+                        reject(error ?? new Error("Falha no upload."));
+                        return;
+                    }
 
-        if (uploadError) {
-            console.error("Erro no upload do avatar:", uploadError);
-
-            return NextResponse.json(
-                { erro: "Não foi possível enviar a foto." },
-                { status: 400 }
+                    resolve({
+                        secure_url: result.secure_url,
+                        public_id: result.public_id,
+                    });
+                }
             );
-        }
 
-        const {
-            data: { publicUrl },
-        } = supabase.storage.from(BUCKET).getPublicUrl(caminho);
-
-        // ?v= evita que o navegador mostre a foto antiga em cache
-        const avatarUrl = `${publicUrl}?v=${Date.now()}`;
-
-        const { error: updateError } = await supabase.auth.updateUser({
-            data: { avatar_url: avatarUrl },
+            stream.end(buffer);
         });
 
-        if (updateError) {
-            return NextResponse.json(
-                { erro: "A foto foi enviada, mas não foi possível salvá-la no perfil." },
-                { status: 400 }
-            );
-        }
+        const avatarUrl = `${resultado.secure_url}?v=${Date.now()}`;
+
+        await db
+            .update(usuarios)
+            .set({ avatarUrl })
+            .where(eq(usuarios.id, usuario.id));
 
         return NextResponse.json({ avatarUrl });
     } catch (error) {
@@ -94,37 +146,31 @@ export async function POST(request: Request) {
     }
 }
 
-/* ───────────── DELETE: remover foto de perfil ───────────── */
+// DELETE: remover foto de perfil
 export async function DELETE() {
     try {
-        const supabase = await createClient();
+        const usuario = await obterUsuarioInterno();
 
-        const {
-            data: { user },
-            error: authError,
-        } = await supabase.auth.getUser();
-
-        if (authError || !user) {
+        if (!usuario) {
             return NextResponse.json(
                 { erro: "Usuário não autenticado." },
                 { status: 401 }
             );
         }
 
-        await supabase.storage.from(BUCKET).remove([`${user.id}/avatar`]);
+        await cloudinary.uploader.destroy(
+            `tripia/avatars/${usuario.id}`,
+            { resource_type: "image" }
+        );
 
-        const { error } = await supabase.auth.updateUser({
-            data: { avatar_url: "" },
+        await db
+            .update(usuarios)
+            .set({ avatarUrl: "" })
+            .where(eq(usuarios.id, usuario.id));
+
+        return NextResponse.json({
+            mensagem: "Foto removida.",
         });
-
-        if (error) {
-            return NextResponse.json(
-                { erro: "Não foi possível remover a foto." },
-                { status: 400 }
-            );
-        }
-
-        return NextResponse.json({ mensagem: "Foto removida." });
     } catch (error) {
         console.error("Erro ao remover foto:", error);
 

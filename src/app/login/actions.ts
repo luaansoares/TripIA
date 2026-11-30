@@ -1,7 +1,7 @@
 
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { auth } from "@/lib/neon/auth";
 import { redirect } from "next/navigation";
 
 export async function cadastrar(formData: FormData) {
@@ -13,23 +13,26 @@ export async function cadastrar(formData: FormData) {
         redirect("/login?erro=dados_invalidos");
     }
 
-    const supabase = await createClient();
+    let erroCadastro: unknown;
 
-    const { error } = await supabase.auth.signUp({
-        email,
-        password: senha,
-        options: {
-            data: {
-                nome_exibicao: nome,
-            },
-        },
-    });
+    try {
+        const { error } = await auth.signUp.email({
+            name: nome,
+            email,
+            password: senha,
+        });
 
-    if (error) {
+        erroCadastro = error;
+    } catch (error) {
+        erroCadastro = error;
+    }
+
+    if (erroCadastro) {
+        console.error("ERRO NEON CADASTRO:", erroCadastro);
         redirect("/login?erro=cadastro");
     }
 
-    redirect("/");
+    redirect("/login?sucesso=cadastro");
 }
 
 export async function entrar(formData: FormData) {
@@ -40,14 +43,21 @@ export async function entrar(formData: FormData) {
         redirect("/login?erro=dados_invalidos");
     }
 
-    const supabase = await createClient();
+    let erroLogin: unknown;
 
-    const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password: senha,
-    });
+    try {
+        const { error } = await auth.signIn.email({
+            email,
+            password: senha,
+        });
 
-    if (error) {
+        erroLogin = error;
+    } catch (error) {
+        erroLogin = error;
+    }
+
+    if (erroLogin) {
+        console.error("ERRO NEON LOGIN:", erroLogin);
         redirect("/login?erro=login");
     }
 

@@ -1,9 +1,11 @@
-
 import { NextRequest, NextResponse } from "next/server";
 
+// Mantém TODOS os campos do local (nome, endereço, tipo, dia...) e garante
+// apenas que latitude e longitude sejam números.
 interface LocalRota {
     latitude: number;
     longitude: number;
+    [campo: string]: any;
 }
 
 interface InstrucaoGeoapify {
@@ -42,18 +44,29 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const locaisValidos: LocalRota[] = locais.filter(
-            (local: LocalRota) =>
-                Number.isFinite(Number(local.latitude)) &&
-                Number.isFinite(Number(local.longitude)) &&
-                Number(local.latitude) >= -90 &&
-                Number(local.latitude) <= 90 &&
-                Number(local.longitude) >= -180 &&
-                Number(local.longitude) <= 180
-        ).map((local: LocalRota) => ({
-            latitude: Number(local.latitude),
-            longitude: Number(local.longitude),
-        }));
+        const locaisValidos: LocalRota[] = locais
+            .filter(
+                (local: LocalRota) =>
+                    local &&
+                    Number.isFinite(Number(local.latitude)) &&
+                    Number.isFinite(Number(local.longitude)) &&
+                    Number(local.latitude) >= -90 &&
+                    Number(local.latitude) <= 90 &&
+                    Number(local.longitude) >= -180 &&
+                    Number(local.longitude) <= 180
+            )
+            .map((local: LocalRota) => ({
+                ...local,
+                latitude: Number(local.latitude),
+                longitude: Number(local.longitude),
+                // Garante os campos que a lista do mapa costuma exibir.
+                nome: local.nome ?? local.name ?? "",
+                endereco:
+                    local.endereco ??
+                    local.enderecoEncontrado ??
+                    local.nome ??
+                    "",
+            }));
 
         if (locaisValidos.length < 2) {
             return NextResponse.json(
@@ -129,7 +142,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // RECUPERAR OS LOCAIS NA ORDEM DA ROTA
+        // RECUPERAR OS LOCAIS NA ORDEM DA ROTA (com todos os campos originais)
         const locaisOrdenados = rota.waypoints.map(
             (ponto: { original_index: number }) =>
                 locaisValidos[ponto.original_index]

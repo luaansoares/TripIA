@@ -1,5 +1,5 @@
-
 import { NextRequest, NextResponse } from "next/server";
+import { connection } from "next/server";
 import { buscarImagemAlternativa } from "@/services/imagens";
 
 const categorias: Record<string, string> = {
@@ -21,7 +21,9 @@ interface Atracao {
 }
 
 export async function GET(request: NextRequest) {
+    await connection();
     try {
+        
         const { searchParams } = new URL(request.url);
 
         const destino = searchParams.get("destino")?.trim();

@@ -1,31 +1,32 @@
-
-import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse, connection } from "next/server";
+import { auth } from "@/lib/neon/auth";
 
 export async function GET() {
+    // Com Cache Components, o Next tenta pré-renderizar rotas GET no build.
+    // Esta rota depende da sessão (cookies), então deve ser sempre dinâmica.
+    // connection() avisa o Next disso ANTES de qualquer acesso a cookies,
+    // fora do try/catch, para o catch não engolir o aviso do pré-render.
+    await connection();
+
     try {
-        const supabase = await createClient();
+        const { data: sessao } = await auth.getSession();
 
-        // Verifica a autenticação do usuário
-        const {
-            data: { user },
-            error: authError,
-        } = await supabase.auth.getUser();
+        const usuario = sessao?.user;
+        const sessaoAtual = sessao?.session;
 
-        if (authError || !user) {
+        if (!usuario || !sessaoAtual) {
             return NextResponse.json(
                 { erro: "Usuário não autenticado." },
                 { status: 401 }
             );
         }
 
-        // Retorna informações da própria conta
         const dadosPrivacidade = {
             conta: {
-                email: user.email ?? null,
-                emailVerificado: Boolean(user.email_confirmed_at),
-                dataCriacao: user.created_at ?? null,
-                ultimoAcesso: user.last_sign_in_at ?? null,
+                email: usuario.email ?? null,
+                emailVerificado: Boolean(usuario.emailVerified),
+                dataCriacao: usuario.createdAt ?? null,
+                ultimoAcesso: sessaoAtual.createdAt ?? null,
             },
         };
 
@@ -33,7 +34,10 @@ export async function GET() {
             status: 200,
         });
     } catch (error) {
-        console.error("Erro ao consultar dados de privacidade:", error);
+        console.error(
+            "Erro ao consultar dados de privacidade:",
+            error
+        );
 
         return NextResponse.json(
             { erro: "Não foi possível consultar os dados da conta." },

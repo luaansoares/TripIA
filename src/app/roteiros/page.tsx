@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import { formatarMoeda } from "@/services/financeiro/localizacao";
 import { ITENS_PRECO } from "@/services/financeiro/precos";
 import { calcularResumoFinanceiro } from "@/services/financeiro/calculos";
+import ChatPlanejamento from "@/components/roteiros/ChatPlanejamento";
 import BuscaLocalidade, {
     type Localidade,
 } from "@/components/ui/BuscaLocalidade";
@@ -49,6 +50,7 @@ import {
     WandSparkles,
     CloudSun,
     ClipboardList,
+    MessageCircle,
     Sun,
     Cloud,
     CloudRain,
@@ -286,6 +288,14 @@ function EstadoVazio({
     );
 }
 
+// Um local pode aparecer em vários dias: "dia" guarda o primeiro e "dias" a lista completa.
+function localPertenceAoDia(local: any, dia: number): boolean {
+    return (
+        Number(local.dia) === dia ||
+        (Array.isArray(local.dias) && local.dias.map(Number).includes(dia))
+    );
+}
+
 export default function RoteirosPage() {
     const [origem, setOrigem] = useState("");
     const [destino, setDestino] = useState("");
@@ -324,6 +334,21 @@ export default function RoteirosPage() {
     const controladorGeracaoRef = useRef<AbortController | null>(null);
     const canceladoPeloUsuarioRef = useRef(false);
     const [erro, setErro] = useState("");
+    const [modoPlanejamento, setModoPlanejamento] = useState<"formulario" | "chat">("formulario");
+    const [chatIniciado, setChatIniciado] = useState(false);
+
+    function reiniciarPlanejamento() {
+        setOrigem("");
+        setDestino("");
+        setOrigemSelecionada(null);
+        setDestinoSelecionado(null);
+        setIda("");
+        setVolta("");
+        setViajantes("1");
+        setOrcamento("");
+        setObservacoes("");
+        setErro("");
+    }
     const [roteiro, setRoteiro] = useState("");
     const [locais, setLocais] = useState<any[]>([]);
     const [dias, setDias] = useState<any[]>([]);
@@ -737,11 +762,17 @@ export default function RoteirosPage() {
     // Memoizado: mantém a mesma referência entre renders, evitando que o
     // MapaRoteiro recalcule a rota e remonte o mapa sem necessidade.
     const locaisDoDiaMapa = useMemo(() => {
-        if (diaSelecionado === "todos") return locais;
-        const doDia = locais.filter(
-            (local: any) => Number(local.dia) === Number(diaSelecionado)
-        );
+        // "Ver tudo": hospedagens não entram na rota.
+        if (diaSelecionado === "todos") {
+            return locais.filter((local: any) => local.tipo !== "hospedagem");
+        }
+        const doDia = locais
+            .filter((local: any) =>
+                localPertenceAoDia(local, Number(diaSelecionado))
+            )
+            .map((local: any) => ({ ...local, dia: Number(diaSelecionado) }));
         if (doDia.length > 0) return doDia;
+        // ... o resto continua igual
         const dia = dias.find(
             (d: any) => Number(d.dia) === Number(diaSelecionado)
         );
@@ -827,9 +858,9 @@ export default function RoteirosPage() {
         return diasOrdenadosParaMapa.map((dia: any) => {
             const numeroDia = Number(dia.dia);
             // Prioriza os locais que já possuem o número do dia.
-            const locaisAssociados = locais.filter(
-                (local: any) => Number(local.dia) === numeroDia
-            );
+            const locaisAssociados = locais
+                .filter((local: any) => localPertenceAoDia(local, numeroDia))
+                .map((local: any) => ({ ...local, dia: numeroDia }));
             if (locaisAssociados.length > 0) {
                 return {
                     dia: numeroDia,
@@ -1365,6 +1396,107 @@ export default function RoteirosPage() {
                             </nav>
                         </div>
 
+
+
+                        {abaAtiva === "formulario" && (
+                            <section className="grid grid-cols-1 items-center gap-3 rounded-2xl border border-destaque/30 bg-surface p-3 shadow-sm lg:grid-cols-[1fr_minmax(0,1.1fr)_minmax(0,1.1fr)]">
+                                <div className="flex items-center gap-3 px-2">
+                                    <Sparkles size={22} className="shrink-0 text-destaque" />
+                                    <div>
+                                        <h2 className="text-sm font-bold text-titulo md:text-base">
+                                            Como você prefere planejar sua viagem?
+                                        </h2>
+                                        <p className="text-xs text-muted">
+                                            Escolha entre preencher o formulário ou conversar com a nossa IA.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {([
+                                    { id: "formulario", titulo: "Formulário", descricao: "Preencha os dados da sua viagem", icone: ClipboardList },
+                                    { id: "chat", titulo: "Converse com a IA", descricao: "Planeje sua viagem em uma conversa", icone: MessageCircle },
+                                ] as const).map((opcao) => {
+                                    const Icone = opcao.icone;
+                                    const ativo = modoPlanejamento === opcao.id;
+                                    return (
+                                        <button
+                                            key={opcao.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setModoPlanejamento(opcao.id);
+                                                if (opcao.id === "chat") setChatIniciado(true);
+                                            }}
+                                            className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition ${ativo
+                                                ? "border-destaque bg-destaque-suave"
+                                                : "border-line bg-surface-alt hover:border-destaque"
+                                                }`}
+                                        >
+                                            <Icone size={22} className="shrink-0 text-destaque" />
+                                            <span className="min-w-0 flex-1">
+                                                <span className="flex items-center gap-2 text-sm font-bold text-titulo">
+                                                    {opcao.titulo}
+                                                    {opcao.id === "chat" && (
+                                                        <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-semibold text-purple-400">
+                                                            Novo
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span className="block text-xs text-muted">{opcao.descricao}</span>
+                                            </span>
+                                            <span
+                                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${ativo ? "border-destaque bg-destaque text-white" : "border-line text-transparent"
+                                                    }`}
+                                            >
+                                                <Check size={14} />
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </section>
+                        )}
+
+                        {chatIniciado && (
+                            <div className={abaAtiva === "formulario" && modoPlanejamento === "chat" ? "" : "hidden"}>
+                                <ChatPlanejamento
+                                    destinoSelecionado={destinoSelecionado}
+                                    origemSelecionada={origemSelecionada}
+                                    ida={ida}
+                                    volta={volta}
+                                    viajantes={viajantes}
+                                    transporte={transporte}
+                                    orcamento={orcamento}
+                                    preferencias={preferencias}
+                                    observacoes={observacoes}
+                                    dataHoje={dataHoje}
+                                    tiposViagem={tiposViagem}
+                                    carregando={carregando}
+                                    erro={erro}
+                                    podeGerar={!formularioInvalido}
+                                    onDestino={(local) => {
+                                        setDestinoSelecionado(local);
+                                        setDestino(local?.endereco || "");
+                                    }}
+                                    onOrigem={(local) => {
+                                        setOrigemSelecionada(local);
+                                        setOrigem(local?.endereco || "");
+                                    }}
+                                    onDatas={(novaIda, novaVolta) => {
+                                        setIda(novaIda);
+                                        setVolta(novaVolta);
+                                    }}
+                                    onViajantes={setViajantes}
+                                    onTransporte={setTransporte}
+                                    onOrcamento={setOrcamento}
+                                    onPreferencias={setPreferencias}
+                                    onObservacoes={setObservacoes}
+                                    onGerar={gerarRoteiro}
+                                    onCancelar={cancelarGeracao}
+                                    onReiniciar={reiniciarPlanejamento}
+                                />
+                            </div>
+                        )}
+
+
                         {roteiro && abaAtiva !== "formulario" && (
                             <div className="mt-1">
                                 {renderSeletorDias()}
@@ -1372,7 +1504,7 @@ export default function RoteirosPage() {
                         )}
 
                         {/* CONTEÚDO DOS SEPARADORES + COLUNA DIREITA */}
-                        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+                        <div className={`grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px] ${abaAtiva === "formulario" && modoPlanejamento === "chat" ? "hidden" : ""}`}>
                             {/* CONTEÚDO PRINCIPAL */}
                             <div className="flex min-w-0 flex-col gap-4">
                                 {/* FORMULÁRIO */}

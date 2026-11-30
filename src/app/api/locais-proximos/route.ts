@@ -1,5 +1,5 @@
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 
 const CATEGORIAS: Record<string, string> = {
     atracoes:
@@ -194,6 +194,8 @@ function removerDuplicados<T extends {
 }
 
 export async function GET(request: NextRequest) {
+    await connection();
+
     try {
         const apiKey = process.env.GEOAPIFY_API_KEY;
 
